@@ -1,0 +1,192 @@
+<!doctype html>
+
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Smart Calculator</title>
+  <style>
+    :root{
+      --bg:#0f1724;
+      --panel:#0b1220;
+      --accent:#7c3aed;
+      --muted:#94a3b8;
+      --glass: rgba(255,255,255,0.03);
+      --btn-size:64px;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#071126 0%, #021024 100%);color:#e6eef8
+    }
+    .calculator{
+      width:360px;padding:24px;border-radius:18px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));box-shadow: 0 8px 30px rgba(2,6,23,0.7);
+      border:1px solid rgba(255,255,255,0.03);
+    }
+    .screen{
+      background:var(--glass);padding:18px;border-radius:12px;color:var(--accent);display:flex;flex-direction:column;align-items:flex-end;gap:6px;margin-bottom:18px;min-height:104px
+    }
+    .screen .result{
+      font-size:20px;color:var(--muted);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
+    }
+    .screen .display{
+      font-size:32px;font-weight:600;color:#eaf2ff;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
+    }
+    .pad{
+      display:grid;grid-template-columns:repeat(4,1fr);gap:12px
+    }
+    button{
+      height:var(--btn-size);border-radius:12px;border:0;background:linear-gradient(180deg, rgba(255,255,255,0.015), rgba(255,255,255,0.01));color:inherit;font-size:20px;cursor:pointer;box-shadow: 0 6px 14px rgba(2,6,23,0.6);transition:transform .08s ease, box-shadow .08s ease;user-select:none
+    }
+    button:active{transform:translateY(2px);box-shadow:none}
+    .btn-op{background:linear-gradient(180deg, rgba(124,58,237,0.16), rgba(124,58,237,0.08));color:#efe8ff}
+    .btn-equal{grid-column:span 2;background:linear-gradient(90deg,var(--accent),#4c1d95);font-weight:700;color:white}
+    .btn-wide{grid-column:span 2}
+    .btn-muted{background:transparent;color:var(--muted);border:1px solid rgba(255,255,255,0.03)}
+    .small-note{font-size:12px;color:var(--muted);text-align:center;margin-top:12px}
+    @media (max-width:420px){.calculator{width:92vw}}
+  </style>
+</head>
+<body>
+  <div class="calculator" role="application" aria-label="Calculator">
+    <div class="screen" aria-live="polite">
+      <div class="result" id="result">&nbsp;</div>
+      <div class="display" id="display">0</div>
+    </div><div class="pad">
+  <button class="btn-muted" data-action="ac" title="All Clear (Esc)">AC</button>
+  <button class="btn-muted" data-action="del" title="Backspace (Backspace)">⌫</button>
+  <button class="btn-muted" data-value="%" title="Percent">%</button>
+  <button class="btn-op" data-value="/" title="Divide">÷</button>
+
+  <button data-value="7">7</button>
+  <button data-value="8">8</button>
+  <button data-value="9">9</button>
+  <button class="btn-op" data-value="*">×</button>
+
+  <button data-value="4">4</button>
+  <button data-value="5">5</button>
+  <button data-value="6">6</button>
+  <button class="btn-op" data-value="-">−</button>
+
+  <button data-value="1">1</button>
+  <button data-value="2">2</button>
+  <button data-value="3">3</button>
+  <button class="btn-op" data-value="+">+</button>
+
+  <button class="btn-wide" data-value="0">0</button>
+  <button data-value=".">.</button>
+  <button class="btn-equal" data-action="equals" title="Equals (Enter)">=</button>
+</div>
+
+<div class="small-note">Keyboard supported: numbers, + - * /, Enter = evaluate, Backspace delete, Esc clear</div>
+
+  </div>  <script>
+    (function(){
+      const displayEl = document.getElementById('display');
+      const resultEl = document.getElementById('result');
+      let expr = '';
+
+      function sanitizeForEval(s){
+        // Replace unicode symbols with JS operators and remove invalid chars
+        return s.replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-')
+                .replace(/[^0-9.+\-*/()%]/g,'');
+      }
+
+      function updateScreen(){
+        displayEl.textContent = expr || '0';
+        // try to show a live result
+        try {
+          const sanitized = sanitizeForEval(expr);
+          if(sanitized && /[0-9]/.test(sanitized)){
+            // Handle trailing operators by evaluating a safe substring
+            const safe = sanitized.replace(/[%]+/g, '/100');
+            // avoid evaluating if string ends with operator
+            if(/[-+*/.(]$/.test(sanitized)){
+              resultEl.textContent = '';
+            } else {
+              const val = Function('return (' + safe + ')')();
+              if(Number.isFinite(val)) resultEl.textContent = val;
+              else resultEl.textContent = '';
+            }
+          } else {
+            resultEl.textContent = '';
+          }
+        } catch (e){ resultEl.textContent = ''; }
+      }
+
+      function pushValue(v){
+        // prevent multiple decimals in a number block
+        if(v === '.'){
+          // check last number token
+          const match = expr.match(/(\d+\.?\d*)$/);
+          if(match && match[0].includes('.')) return;
+          if(!expr || /[+\-*/(]$/.test(expr)) expr += '0';
+        }
+
+        // prevent two operators in a row (except minus for negative)
+        if(/[+\-*/]/.test(v)){
+          if(!expr) return; // don't start with operator (except minus?)
+          if(/[+\-*/]$/.test(expr)){
+            // replace last operator
+            expr = expr.slice(0,-1) + v;
+          } else {
+            expr += v;
+          }
+        } else if (v === '%'){
+          // convert percent by appending '/100' when evaluating; show % in display
+          expr += '%';
+        } else {
+          expr += v;
+        }
+
+        updateScreen();
+      }
+
+      function allClear(){ expr = ''; updateScreen(); }
+      function backspace(){ expr = expr.slice(0,-1); updateScreen(); }
+
+      function evaluateExpression(){
+        try{
+          let sanitized = sanitizeForEval(expr);
+          if(!sanitized) return;
+          // convert percent tokens: e.g. 50% -> (50/100)
+          sanitized = sanitized.replace(/(\d+(?:\.\d+)?)%/g, '($1/100)');
+
+          if(/[-+*/.(]$/.test(sanitized)) return;
+
+          const value = Function('return (' + sanitized + ')')();
+          if(Number.isFinite(value)){
+            expr = String(value);
+            updateScreen();
+          }
+        } catch(e){ /* ignore */ }
+      }
+
+      // handle clicks
+      document.querySelectorAll('button').forEach(btn => {
+        btn.addEventListener('click', ()=>{
+          const v = btn.dataset.value;
+          const action = btn.dataset.action;
+          if(action === 'ac') allClear();
+          else if(action === 'del') backspace();
+          else if(action === 'equals') evaluateExpression();
+          else if(v) pushValue(v);
+        })
+      });
+
+      // keyboard support
+      window.addEventListener('keydown', (e)=>{
+        if(e.key >= '0' && e.key <= '9') { pushValue(e.key); e.preventDefault(); }
+        else if(e.key === 'Enter' || e.key === '='){ evaluateExpression(); e.preventDefault(); }
+        else if(e.key === 'Backspace'){ backspace(); e.preventDefault(); }
+        else if(e.key === 'Escape'){ allClear(); e.preventDefault(); }
+        else if(e.key === '.' ) { pushValue('.'); e.preventDefault(); }
+        else if(e.key === '+' || e.key === '-' || e.key === '*' || e.key === '/') { pushValue(e.key); e.preventDefault(); }
+        else if(e.key === '%'){ pushValue('%'); e.preventDefault(); }
+      });
+
+      // initial render
+      updateScreen();
+    })();
+  </script></body>
+</html>
